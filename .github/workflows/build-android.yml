@@ -1,4 +1,4 @@
-name: ProCamera Unzip and Build
+name: Build APK
 
 on:
   workflow_dispatch:
@@ -7,32 +7,29 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Java
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
-          distribution: temurin
+          distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
-
-      - name: Unzip project
+      - name: Unzip
         run: unzip -o ProCamera-Android-Starter.zip -d extracted
 
-      - name: Grant execute permission for gradlew
+      - name: Make gradlew executable
         run: chmod +x extracted/ProCamera-Android-Starter/gradlew
 
-      - name: Build APK
+      - name: Build
         run: |
           cd extracted/ProCamera-Android-Starter
           ./gradlew assembleDebug
 
-      - name: Upload APK
-        if: always()
+      - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: ProCamera-APK
+          name: app-debug
+          path: extracted/ProCamera-Android-Starter/app/build/outputs/apk/debug/app-debug.apk         name: ProCamera-APK
           path: extracted/ProCamera-Android-Starter/app/build/outputs/apk/debug/*.apk
