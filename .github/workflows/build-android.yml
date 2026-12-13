@@ -1,75 +1,90 @@
-name: Unzip and Build Android APK
+name: Build iPhone Camera APK
 
 on:
-  workflow_dispatch: # Bisa dijalankan manual lewat tombol "Run workflow"
   push:
-    branches:
-      - main
+    branches: [ main, master ]
+  workflow_dispatch:
+
+env:
+  ZIP_NAME: iPhoneCamera-android.zip
+  EXTRACT_DIR: src
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
-    - name: 1. Checkout Repository
-      uses: actions/checkout@v4
+      - name: Checkout repo
+        uses: actions/checkout@v4
 
-    - name: 2. Unzip Source Code
-      run: |
-        echo "Mengekstrak file zip..."
-        # Ekstrak file zip ke dalam folder 'app-source'
-        unzip iPhoneCamera-android.zip -d app-source
-        echo "Ekstraksi selesai."
-        
-        # Cek isi folder
-        ls -la app-source
+      - name: Check zip exists
+        run: |
+          if [ ! -f "$ZIP_NAME" ]; then
+            echo "ERROR: $ZIP_NAME tidak ada di root repo."
+            ls -la
+            exit 1
+          fi
 
-    - name: 3. Setup Java (JDK 17)
-      uses: actions/setup-java@v4
-      with:
-        distribution: 'zulu'
-        java-version: '17'
+      - name: Unzip project
+        run: unzip -o -q "$ZIP_NAME" -d "$EXTRACT_DIR"
 
-    - name: 4. Setup Flutter (Jika ini project Flutter)
-      uses: subosito/flutter-action@v2
-      with:
-        flutter-version: '3.19.0' # Sesuaikan jika project pakai versi lain
-        channel: 'stable'
+      - name: Locate Android project
+        id: locate
+        run: |
+          SETTINGS=$(find "$EXTRACT_DIR" -name settings.gradle.kts -not -path '*/build/*' | head -1)
+          if [ -z "$SETTINGS" ]; then
+            echo "ERROR: settings.gradle.kts tidak ditemukan di dalam zip."
+            find "$EXTRACT_DIR" -maxdepth 3
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$SETTINGS")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          echo "Project ditemukan di: $PROJECT_DIR"
 
-    - name: 5. Build Android APK
-      run: |
-        # Masuk ke folder hasil ekstrak
-        # CATATAN: Jika di dalam zip ada 1 folder lagi (misal: CameraApp/), 
-        # ubah baris di bawah menjadi: cd app-source/CameraApp
-        
-        cd app-source
-        
-        # Cek apakah ini project Flutter
-        if [ -f "pubspec.yaml" ]; then
-          echo "Project Flutter terdeteksi. Memulai build..."
-          flutter pub get
-          flutter build apk --release
-          
-          # Salin hasil APK ke root folder agar mudah di-download
-          cp build/app/outputs/flutter-apk/app-release.apk ../iPhoneCamera-release.apk
-          
-        # Cek apakah ini project Android Native (Gradle)
-        elif [ -f "gradlew" ]; then
-          echo "Project Android Native terdeteksi. Memulai build..."
-          chmod +x gradlew
-          ./gradlew assembleRelease
-          
-          # Salin hasil APK ke root folder
-          find . -name "*.apk" -exec cp {} ../iPhoneCamera-release.apk \;
-          
-        else
-          echo "❌ ERROR: Tidak menemukan file pubspec.yaml (Flutter) atau gradlew (Android) di dalam zip."
-          exit 1
-        fi
+      - name: Verify source files
+        run: |
+          P="${{ steps.locate.outputs.PROJECT_DIR }}"
+          test -f "$P/app/src/main/AndroidManifest.xml" || { echo "AndroidManifest.xml tidak ada"; exit 1; }
+          test -f "$P/app/src/main/java/com/example/iphonecamera/MainActivity.kt" || { echo "MainActivity.kt tidak ada"; exit 1; }
+          echo "Source files OK"
 
-    - name: 6. Upload Hasil APK
-      uses: actions/upload-artifact@v4
-      with:
-        name: iPhoneCamera-APK
-        path: iPhoneCamera-release.apk
-        if-no-files-found: error
+      - name: Write gradle.properties
+        run: |
+          cat > "${{ steps.locate.outputs.PROJECT_DIR }}/gradle.properties" <<'EOF'
+          org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          kotlin.code.style=official
+          EOF
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build debug APK
+        working-directory: ${{ steps.locate.outputs.PROJECT_DIR }}
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: iPhoneCamera-debug
+          path: ${{ steps.locate.outputs.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Publish APK to Release
+        if: github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: iPhoneCamera build ${{ github.run_number }}
+          files: ${{ steps.locate.outputs.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          fail_on_unmatched_files: true
