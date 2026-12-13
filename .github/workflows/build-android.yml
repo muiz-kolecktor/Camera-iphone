@@ -1,0 +1,75 @@
+name: Unzip and Build Android APK
+
+on:
+  workflow_dispatch: # Bisa dijalankan manual lewat tombol "Run workflow"
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: 1. Checkout Repository
+      uses: actions/checkout@v4
+
+    - name: 2. Unzip Source Code
+      run: |
+        echo "Mengekstrak file zip..."
+        # Ekstrak file zip ke dalam folder 'app-source'
+        unzip iPhoneCamera-android.zip -d app-source
+        echo "Ekstraksi selesai."
+        
+        # Cek isi folder
+        ls -la app-source
+
+    - name: 3. Setup Java (JDK 17)
+      uses: actions/setup-java@v4
+      with:
+        distribution: 'zulu'
+        java-version: '17'
+
+    - name: 4. Setup Flutter (Jika ini project Flutter)
+      uses: subosito/flutter-action@v2
+      with:
+        flutter-version: '3.19.0' # Sesuaikan jika project pakai versi lain
+        channel: 'stable'
+
+    - name: 5. Build Android APK
+      run: |
+        # Masuk ke folder hasil ekstrak
+        # CATATAN: Jika di dalam zip ada 1 folder lagi (misal: CameraApp/), 
+        # ubah baris di bawah menjadi: cd app-source/CameraApp
+        
+        cd app-source
+        
+        # Cek apakah ini project Flutter
+        if [ -f "pubspec.yaml" ]; then
+          echo "Project Flutter terdeteksi. Memulai build..."
+          flutter pub get
+          flutter build apk --release
+          
+          # Salin hasil APK ke root folder agar mudah di-download
+          cp build/app/outputs/flutter-apk/app-release.apk ../iPhoneCamera-release.apk
+          
+        # Cek apakah ini project Android Native (Gradle)
+        elif [ -f "gradlew" ]; then
+          echo "Project Android Native terdeteksi. Memulai build..."
+          chmod +x gradlew
+          ./gradlew assembleRelease
+          
+          # Salin hasil APK ke root folder
+          find . -name "*.apk" -exec cp {} ../iPhoneCamera-release.apk \;
+          
+        else
+          echo "❌ ERROR: Tidak menemukan file pubspec.yaml (Flutter) atau gradlew (Android) di dalam zip."
+          exit 1
+        fi
+
+    - name: 6. Upload Hasil APK
+      uses: actions/upload-artifact@v4
+      with:
+        name: iPhoneCamera-APK
+        path: iPhoneCamera-release.apk
+        if-no-files-found: error
