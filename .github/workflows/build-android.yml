@@ -17,18 +17,30 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          # Opsional: Menyimpan cache agar build berikutnya lebih cepat
+          cache-disabled: false 
+
       - name: Unzip project
         run: |
           unzip -o ProCamera-Android-Starter.zip -d extracted
 
+      - name: Grant execute permission for gradlew
+        run: |
+          cd extracted/ProCamera-Android-Starter
+          chmod +x gradlew
+
       - name: Build APK
         run: |
           cd extracted/ProCamera-Android-Starter
-          gradle assembleDebug
+          ./gradlew assembleDebug
 
       - name: Upload APK
+        if: always() # Tetap jalankan langkah ini meskipun build sebelumnya gagal
         uses: actions/upload-artifact@v4
         with:
           name: ProCamera-APK
-          path: extracted/ProCamera-Android-Starter/app/build/outputs/apk/deb
-          ug/*.apk
+          # Path absolut memastikan file ditemukan meskipun berada di dalam folder 'extracted'
+          path: extracted/ProCamera-Android-Starter/app/build/outputs/apk/debug/*.apk
