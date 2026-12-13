@@ -31,5 +31,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: app-debug
-          path: extracted/ProCamera-Android-Starter/app/build/outputs/apk/debug/app-debug.apk         name: ProCamera-APK
-          path: extracted/ProCamera-Android-Starter/app/build/outputs/apk/debug/*.apk
+          path: extracted/ProCamera-Android-Starter/app/build/outputs/apk/debug/app-debug.apk
