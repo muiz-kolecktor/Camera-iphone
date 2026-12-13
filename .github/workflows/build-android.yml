@@ -1,90 +1,35 @@
-name: Build iPhone Camera APK
+
+name: ProCamera Unzip and Build
 
 on:
-  push:
-    branches: [ main, master ]
   workflow_dispatch:
-
-env:
-  ZIP_NAME: iPhoneCamera-android.zip
-  EXTRACT_DIR: src
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
 
     steps:
-      - name: Checkout repo
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check zip exists
-        run: |
-          if [ ! -f "$ZIP_NAME" ]; then
-            echo "ERROR: $ZIP_NAME tidak ada di root repo."
-            ls -la
-            exit 1
-          fi
-
-      - name: Unzip project
-        run: unzip -o -q "$ZIP_NAME" -d "$EXTRACT_DIR"
-
-      - name: Locate Android project
-        id: locate
-        run: |
-          SETTINGS=$(find "$EXTRACT_DIR" -name settings.gradle.kts -not -path '*/build/*' | head -1)
-          if [ -z "$SETTINGS" ]; then
-            echo "ERROR: settings.gradle.kts tidak ditemukan di dalam zip."
-            find "$EXTRACT_DIR" -maxdepth 3
-            exit 1
-          fi
-          PROJECT_DIR=$(dirname "$SETTINGS")
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-          echo "Project ditemukan di: $PROJECT_DIR"
-
-      - name: Verify source files
-        run: |
-          P="${{ steps.locate.outputs.PROJECT_DIR }}"
-          test -f "$P/app/src/main/AndroidManifest.xml" || { echo "AndroidManifest.xml tidak ada"; exit 1; }
-          test -f "$P/app/src/main/java/com/example/iphonecamera/MainActivity.kt" || { echo "MainActivity.kt tidak ada"; exit 1; }
-          echo "Source files OK"
-
-      - name: Write gradle.properties
-        run: |
-          cat > "${{ steps.locate.outputs.PROJECT_DIR }}/gradle.properties" <<'EOF'
-          org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8
-          android.useAndroidX=true
-          kotlin.code.style=official
-          EOF
-
-      - name: Setup JDK 17
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
+      - name: Unzip project
+        run: |
+          unzip -o ProCamera-Android-Starter.zip -d extracted
 
-      - name: Build debug APK
-        working-directory: ${{ steps.locate.outputs.PROJECT_DIR }}
-        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: Build APK
+        run: |
+          cd extracted/ProCamera-Android-Starter
+          gradle assembleDebug
 
-      - name: Upload APK artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: iPhoneCamera-debug
-          path: ${{ steps.locate.outputs.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-
-      - name: Publish APK to Release
-        if: github.event_name == 'workflow_dispatch'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: build-${{ github.run_number }}
-          name: iPhoneCamera build ${{ github.run_number }}
-          files: ${{ steps.locate.outputs.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
-          fail_on_unmatched_files: true
+          name: ProCamera-APK
+          path: extracted/ProCamera-Android-Starter/app/build/outputs/apk/deb
+          ug/*.apk
